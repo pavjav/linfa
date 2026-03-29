@@ -3,7 +3,7 @@ name = "linfa-tda"
 version = "0.1.0"
 edition = "2018"
 authors = [
-    "Pavel Javornik <pavel.javornik00@gmail.com>",
+    "pavjav <pavjav.github@gmail.com>",
 ]
 description = "A collection of Topological Data Analysis algorithms"
 license = "MIT OR Apache-2.0"
