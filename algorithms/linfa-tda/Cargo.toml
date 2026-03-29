@@ -13,11 +13,12 @@ readme = "README.md"
 
 keywords = [
     "clustering",
-    "machine-learning",
     "linfa",
     "unsupervised",
+    "topology",
+    "mapper",
 ]
-categories = ["algorithms", "mathematics", "science"]
+categories = ["algorithms", "mathematics", "science", "topology", "tda", "topological data analysis"]
 
 [features]
 default = []
