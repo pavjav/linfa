@@ -17,8 +17,8 @@ use super::hyperparams::{MapperParams, MapperValidParams};
 /// that the two clusters are topologically adjacent.
 /// 
 /// Attributes:
-/// * nodes: Vec<Vec<usize>> - `nodes[i]` is the list of original row indices (into the input array) belonging to node `i`.
-/// * edges: Vec<(usize,usize)> - Undirected edges stored as `(node_i, node_j)` pairs with `node_i < node_j`.
+/// * nodes: `Vec<Vec<usize>>` - `nodes[i]` is the list of original row indices (into the input array) belonging to node `i`.
+/// * edges: `Vec<(usize,usize)>` - Undirected edges stored as `(node_i, node_j)` pairs with `node_i < node_j`.
 #[derive(Debug, Clone)]
 pub struct MapperGraph {
     /// `nodes[i]` is the list of original row indices (into the input array) belonging to node `i`.
@@ -54,13 +54,16 @@ impl MapperGraph {
 ///
 /// ## Example (Basic)
 /// 
-/// Initialize the mapper with Mapper::params(num_intervals, cluster_algo).
+/// Initialize the [`MapperParams`] object with Mapper::params(num_intervals, cluster_algo).
+/// 
 /// `num_sub_intervals` is the number of subdivisions to use in the Interval class.
 /// `cluster_algo` must implement the [`ClusterAlgo`] trait.
 /// 
-/// Afterwards, the gain can be updated with `mapper_params.gain(0.2)`.
+/// Afterwards, the gain can be updated with `mapper_params.gain(0.2)`. To validate the parameters and return a [`MapperValidParams`], use the `.check_unwrap()` method.
 /// 
-/// Finally we call
+/// This object implements [`Transformer`] and allows us to use the `.transform()` and `.transform_with_lens()` methods.
+/// 
+/// Altogether:
 /// * `mapper_params.check_unwrap().transform(&x)` - for an Array2 x, or
 /// * `mapper_params.check_unwrap().transform_with_lens(&x,&y)`for Array2 x and y
 /// 
