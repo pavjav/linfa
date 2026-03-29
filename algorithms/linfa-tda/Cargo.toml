@@ -1,0 +1,66 @@
+[package]
+name = "linfa-tda"
+version = "0.1.0"
+edition = "2018"
+authors = [
+    "Pavel Javornik <pavel.javornik00@gmail.com>",
+]
+description = "A collection of Topological Data Analysis algorithms"
+license = "MIT OR Apache-2.0"
+
+repository = "https://github.com/rust-ml/linfa/"
+readme = "README.md"
+
+keywords = [
+    "clustering",
+    "machine-learning",
+    "linfa",
+    "unsupervised",
+]
+categories = ["algorithms", "mathematics", "science"]
+
+[features]
+default = []
+blas = []
+serde = ["serde_crate", "ndarray/serde", "linfa-nn/serde"]
+
+[dependencies.serde_crate]
+package = "serde"
+optional = true
+version = "1.0"
+default-features = false
+features = ["std", "derive"]
+
+[dependencies]
+ndarray = { version = "0.16", features = ["rayon", "approx"] }
+rayon = "1"
+linfa-linalg = { version = "0.2", default-features = false }
+ndarray-linalg = { version = "0.17", optional = true }
+ndarray-rand = "0.15"
+ndarray-stats = "0.6"
+num-traits = "0.2"
+rand_xoshiro = "0.6"
+space = "0.19"
+thiserror = "2.0"
+linfa = { version = "0.8.1", path = "../.." }
+linfa-nn = { version = "0.8.1", path = "../linfa-nn" }
+linfa-clustering = { version = "0.8.1", path = "../linfa-clustering" }
+noisy_float = "0.2.0"
+
+[dev-dependencies]
+linfa-reduction = { version = "0.8.1", path = "../linfa-reduction" }
+plotters = { version = "0.3", default-features = false, features = ["svg_backend", "line_series"] }
+ndarray-npy = { version = "0.9", default-features = false }
+linfa-datasets = { version = "0.8.1", path = "../../datasets", features = [
+    "generate",
+    "iris",
+] }
+criterion = "0.5"
+serde_json = "1"
+approx = "0.5"
+lax = "=0.17.0"
+linfa = { version = "0.8.1", path = "../..", features = ["benchmarks"] }
+
+[[bench]]
+name = "mapper"
+harness = false
