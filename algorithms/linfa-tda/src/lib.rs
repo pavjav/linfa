@@ -12,8 +12,8 @@
 //! ## Current state
 //!
 //! `linfa-tda` implements the following:
-//! * [Interval](Interval) - Partitions a data range into overlapping bins to create a cubical cover
-//! * [Mapper](Mapper) - Implements the MAPPER Algorithm, uses the cover and a clustering to create a graph representation of the data
+//! * [`Interval`]- Partitions a data range into overlapping bins to create a cubical cover
+//! * [`Mapper`] - Implements the MAPPER Algorithm, uses the cover and a clustering to create a graph representation of the data
 //!
 
 pub mod interval;
