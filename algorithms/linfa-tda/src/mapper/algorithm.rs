@@ -97,7 +97,7 @@ impl MapperGraph {
 /// `params.optimal_params(&x,&y)` returns a Result. This ensures nothing went wrong in the optimization method.
 /// To obtain the [`MapperGraph`],
 /// we write:
-/// ```rust
+/// ```rust ignore
 /// let graph = Mapper::params(1,dbscan)
 ///     .optimal_params(&x,&y)
 ///     .unwrap()

@@ -4,6 +4,8 @@ use thiserror::Error;
 
 use ndarray::{Array2, Axis};
 
+use linfa_nn::{distance::L2Dist, CommonNearestNeighbour, NearestNeighbour};
+
 use super::cluster::ClusterAlgo;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -29,7 +31,7 @@ pub enum MapperParamsError {
     Gain,
     #[error("num_intervals must be at least 1")]
     NumIntervals,
-    #[error("eps bugger must be non-negative")]
+    #[error("eps buffer must be non-negative")]
     EpsilonBuffer,
     #[error("dataset must have at least 2 unique rows to compute optimal parameters")]
     InsufficientUniqueRows,
@@ -65,22 +67,18 @@ impl<F: Float, C: ClusterAlgo<F>> MapperParams<F, C> {
     ///
     /// This will compute and reassign num_intervals and modify the cluster algorithm's Params object, by assigning it the best distance
     /// tolerance.
-    pub fn optimal_params(
-        self,
-        x: &Array2<F>,
-        lens: &Array2<F>,
-    ) -> Result<Self, MapperParamsError>
+    pub fn optimal_params(self, x: &Array2<F>, lens: &Array2<F>) -> Result<Self, MapperParamsError>
     where
         F: TotalOrder,
     {
-        self.optimal_params_frozen( x, lens, false)
+        self.optimal_params_frozen(x, lens, false)
     }
 
     pub fn optimal_params_frozen(
         mut self,
         x: &Array2<F>,
         lens: &Array2<F>,
-        freeze_resolution: bool
+        freeze_resolution: bool,
     ) -> Result<Self, MapperParamsError>
     where
         F: TotalOrder,
@@ -94,41 +92,99 @@ impl<F: Float, C: ClusterAlgo<F>> MapperParams<F, C> {
         }
         let x_unique = x.select(Axis(0), &x_unique_rows);
         let lens_unique = lens.select(Axis(0), &x_unique_rows);
-        let dist_matrix = Self::pairwise_distance(&x_unique);
-        let min_dist = (0..x_unique.nrows())
-            .flat_map(|i| (i + 1..x_unique.nrows()).map(move |j| (i, j)))
-            .map(|(i, j)| dist_matrix[[i, j]])
+        //let dist_matrix = Self::pairwise_distance(&x_unique);
+        //let min_dist = (0..x_unique.nrows())
+        //   .flat_map(|i| (i + 1..x_unique.nrows()).map(move |j| (i, j)))
+        //   .map(|(i, j)| dist_matrix[[i, j]])
+        //   .filter(|&dist| dist > self.0.eps)
+        //  .fold(F::infinity(), |acc, dist| if dist < acc { dist } else { acc });
+        let nearest_neighbors = CommonNearestNeighbour::KdTree
+            .from_batch(&x_unique, L2Dist)
+            .unwrap();
+        let min_dist = x_unique
+            .rows()
+            .into_iter()
+            .filter_map(|row| {
+                nearest_neighbors
+                    .k_nearest(row, 2)
+                    .ok()
+                    .and_then(|mut neighbors| neighbors.pop())
+                    .map(|(neighbor, _idx)| {
+                        let diff = &row - &neighbor;
+                        diff.dot(&diff).sqrt()
+                    })
+            })
             .filter(|&dist| dist > self.0.eps)
-            .fold(F::infinity(), |acc, dist| if dist < acc { dist } else { acc });
+            .fold(
+                F::infinity(),
+                |acc, dist| if dist < acc { dist } else { acc },
+            );
         let min_dist = if min_dist.is_infinite() {
             return Err(MapperParamsError::DegeneratePairwiseDistance);
         } else {
             min_dist
         };
-        let max_dist = (0..x_unique.nrows())
-            .flat_map(|i| (i+1 .. x_unique.nrows()).map(move |j| (i,j)))
-            .map(|(i,j)| dist_matrix[[i,j]])
-            .fold(F::zero(), |acc, dist| if dist > acc { dist } else { acc });
+        let sweep_reference = x_unique
+            .rows()
+            .into_iter()
+            .max_by(|r_1, r_2| {
+                let d_1 = (&x_unique.row(0) - r_1).dot(&(&x_unique.row(0) - r_1));
+                let d_2 = (&x_unique.row(0) - r_2).dot(&(&x_unique.row(0) - r_2));
+                d_1.total_cmp(&d_2)
+            })
+            .unwrap();
+        let max_dist = x_unique
+            .rows()
+            .into_iter()
+            .map(|r| {
+                let diff = &sweep_reference - &r;
+                diff.dot(&diff).sqrt()
+            })
+            .max_by(|d_1, d_2| d_1.total_cmp(&d_2))
+            .unwrap_or(F::zero());
+        //let max_dist = (0..x_unique.nrows())
+        //    .flat_map(|i| (i + 1..x_unique.nrows()).map(move |j| (i, j)))
+        //    .map(|(i, j)| dist_matrix[[i, j]])
+        //    .fold(F::zero(), |acc, dist| if dist > acc { dist } else { acc });
         let n = F::from(x.nrows()).unwrap();
         let b_n = n.ln() / (max_dist / min_dist).ln();
         let a_n = (F::one() / n) * (min_dist.powf(-b_n));
         let eight = F::from(8.0).unwrap();
         let two = F::from(2.0).unwrap();
         let delta_n = eight * ((two * n.ln()) / (a_n * n)).powf(F::one() / b_n);
-        let dist_matrix_lens = Self::pairwise_distance(&lens_unique);
-        let v = (0..x_unique.nrows())
-            .flat_map(|i| (0..x_unique.nrows()).map(move |j| (i,j)))
-            .filter(|&(i,j)| dist_matrix[[i,j]] <= delta_n)
-            .map(|(i,j)| dist_matrix_lens[[i,j]])
-            .max_by(|left, right| left.total_cmp(right))
-            .unwrap_or(
-                dist_matrix_lens.iter()
-                    .cloned()
-                    .max_by(|left_else,right_else| left_else.total_cmp(right_else))
-                    .unwrap_or(F::zero())
-            );
+        //let dist_matrix_lens = Self::pairwise_distance(&lens_unique);
+        //let v = (0..x_unique.nrows())
+        //   .flat_map(|i| (0..x_unique.nrows()).map(move |j| (i, j)))
+        //    .filter(|&(i, j)| dist_matrix[[i, j]] <= delta_n)
+        //    .map(|(i, j)| dist_matrix_lens[[i, j]])
+        //    .max_by(|left, right| left.total_cmp(right))
+        //    .unwrap_or(
+        //        dist_matrix_lens
+        //            .iter()
+        //            .cloned()
+        //            .max_by(|left_else, right_else| left_else.total_cmp(right_else))
+        //            .unwrap_or(F::zero()),
+        //    );
+        let v = x_unique
+            .rows()
+            .into_iter()
+            .enumerate()
+            .flat_map(|(i, row)| {
+                nearest_neighbors
+                    .within_range(row, delta_n)
+                    .unwrap()
+                    .into_iter()
+                    .map(move |(_, j)| (i, j))
+            })
+            .map(|(i, j)| {
+                let li = lens_unique.row(i);
+                let lj = lens_unique.row(j);
+                (&li - &lj).mapv(|elem: F| elem * elem).sum().sqrt()
+            })
+            .fold(F::zero(), |acc, dist| if dist > acc { dist } else { acc });
+
         let v_plus = v + self.0.eps;
-        
+
         if !freeze_resolution {
             self.0.num_intervals = (v_plus / self.0.gain).ceil().as_();
         }
@@ -136,7 +192,7 @@ impl<F: Float, C: ClusterAlgo<F>> MapperParams<F, C> {
         Ok(self)
     }
 
-    fn pairwise_distance(x: &Array2<F>) -> Array2<F> {
+    /*fn pairwise_distance(x: &Array2<F>) -> Array2<F> {
         let n = x.nrows();
         let sq_norms: Vec<F> = x.rows().into_iter().map(|row| row.dot(&row)).collect();
         let gram = x.dot(&x.t());
@@ -147,7 +203,7 @@ impl<F: Float, C: ClusterAlgo<F>> MapperParams<F, C> {
                 .max(F::zero())
                 .sqrt()
         })
-    }
+    }*/
 
     fn unique_rows(x: &Array2<F>) -> Vec<usize> {
         let mut seen = std::collections::HashSet::new();
