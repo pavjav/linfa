@@ -3,57 +3,103 @@ use criterion::{
     PlotConfiguration,
 };
 use linfa::benchmarks::config;
-use linfa::prelude::{ParamGuard, Transformer};
+use linfa::prelude::ParamGuard;
 use linfa_clustering::Dbscan;
 use linfa_datasets::generate;
-use ndarray::Array2;
+use linfa_tda::mapper::Mapper;
+use ndarray::{Array2, Axis};
 use ndarray_rand::rand::SeedableRng;
 use ndarray_rand::rand_distr::Uniform;
 use ndarray_rand::RandomExt;
 use rand_xoshiro::Xoshiro256Plus;
 
-fn dbscan_bench(c: &mut Criterion) {
-    let mut rng = Xoshiro256Plus::seed_from_u64(40);
-    let cluster_sizes = vec![10, 100, 1000, 10000];
+fn make_blobs(n_points: usize, rng: &mut Xoshiro256Plus) -> Array2<f64> {
+    let n_features = 2;
+    let n_centroids = 4;
+    let centroids = Array2::random_using((n_centroids, n_features), Uniform::new(-10., 10.), rng);
+    generate::blobs(n_points, &centroids, rng)
+}
 
-    let mut benchmark = c.benchmark_group("dbscan");
+fn mapper_transform_bench(c: &mut Criterion) {
+    let mut rng = Xoshiro256Plus::seed_from_u64(42);
+    let dataset_sizes = vec![100, 500, 1000, 5000];
+
+    let mut benchmark = c.benchmark_group("mapper_transform");
     config::set_default_benchmark_configs(&mut benchmark);
     benchmark.plot_config(PlotConfiguration::default().summary_scale(AxisScale::Logarithmic));
 
-    for cluster_size in cluster_sizes {
-        let rng = &mut rng;
-        benchmark.bench_with_input(
-            BenchmarkId::new("dbscan", cluster_size),
-            &cluster_size,
-            move |bencher, &cluster_size| {
-                let min_points = 4;
-                let n_features = 3;
-                let tolerance = 0.3;
-                let centroids =
-                    Array2::random_using((min_points, n_features), Uniform::new(-30., 30.), rng);
-                let dataset = generate::blobs(cluster_size, &centroids, rng);
+    for &n in &dataset_sizes {
+        let data = make_blobs(n, &mut rng);
+        let lens = data.column(0).insert_axis(Axis(1)).to_owned();
+        let params = Mapper::params(3, Dbscan::params(2).tolerance(0.5)).check_unwrap();
 
-                bencher.iter(|| {
-                    black_box(
-                        Dbscan::params(min_points)
-                            .tolerance(tolerance)
-                            .check_unwrap()
-                            .transform(&dataset),
-                    )
-                });
-            },
+        benchmark.bench_with_input(BenchmarkId::new("n_points", n), &n, |bencher, _| {
+            bencher.iter(|| black_box(params.transform_with_lens(&data, &lens)))
+        });
+    }
+    benchmark.finish();
+}
+
+fn mapper_num_intervals_bench(c: &mut Criterion) {
+    let mut rng = Xoshiro256Plus::seed_from_u64(42);
+    let data = make_blobs(1000, &mut rng);
+    let lens = data.column(0).insert_axis(Axis(1)).to_owned();
+    let interval_counts = vec![2, 5, 10, 20];
+
+    let mut benchmark = c.benchmark_group("mapper_num_intervals");
+    config::set_default_benchmark_configs(&mut benchmark);
+
+    for &n_intervals in &interval_counts {
+        let params = Mapper::params(n_intervals, Dbscan::params(2).tolerance(0.5)).check_unwrap();
+
+        benchmark.bench_with_input(
+            BenchmarkId::new("n_intervals", n_intervals),
+            &n_intervals,
+            |bencher, _| bencher.iter(|| black_box(params.transform_with_lens(&data, &lens))),
         );
     }
-    benchmark.finish()
+    benchmark.finish();
+}
+
+fn mapper_optimal_params_bench(c: &mut Criterion) {
+    let mut rng = Xoshiro256Plus::seed_from_u64(42);
+    let dataset_sizes = vec![100, 500, 1000];
+
+    let mut benchmark = c.benchmark_group("mapper_optimal_params");
+    config::set_default_benchmark_configs(&mut benchmark);
+    benchmark.plot_config(PlotConfiguration::default().summary_scale(AxisScale::Logarithmic));
+
+    for &n in &dataset_sizes {
+        let data = make_blobs(n, &mut rng);
+        let lens = data.column(0).insert_axis(Axis(1)).to_owned();
+
+        benchmark.bench_with_input(BenchmarkId::new("n_points", n), &n, |bencher, _| {
+            bencher.iter(|| {
+                black_box(
+                    Mapper::params(1, Dbscan::params(2).tolerance(0.5))
+                        .optimal_params(&data, &lens)
+                        .unwrap()
+                        .check_unwrap()
+                        .transform_with_lens(&data, &lens),
+                )
+            })
+        });
+    }
+    benchmark.finish();
 }
 
 #[cfg(not(target_os = "windows"))]
 criterion_group! {
     name = benches;
     config = config::get_default_profiling_configs();
-    targets = dbscan_bench
+    targets = mapper_transform_bench, mapper_num_intervals_bench, mapper_optimal_params_bench
 }
 #[cfg(target_os = "windows")]
-criterion_group!(benches, dbscan_bench);
+criterion_group!(
+    benches,
+    mapper_transform_bench,
+    mapper_num_intervals_bench,
+    mapper_optimal_params_bench
+);
 
 criterion_main!(benches);

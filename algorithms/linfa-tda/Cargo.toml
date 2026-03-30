@@ -41,6 +41,8 @@ linfa-nn = { version = "0.8.1", path = "../linfa-nn" }
 linfa-clustering = { version = "0.8.1", path = "../linfa-clustering" }
 
 [dev-dependencies]
+ndarray-rand = "0.15"
+rand_xoshiro = "0.6"
 linfa-reduction = { version = "0.8.1", path = "../linfa-reduction" }
 plotters = { version = "0.3", default-features = false, features = ["svg_backend", "line_series"] }
 ndarray-npy = { version = "0.9", default-features = false }
